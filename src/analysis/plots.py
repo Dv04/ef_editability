@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Union
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -94,3 +96,76 @@ def plot_ef_vs_edit_efficacy(log_records: List[Dict], out_path: str) -> None:
     plt.tight_layout()
     plt.savefig(out_path)
     plt.close()
+
+
+def _load_log_records(log_path: Union[str, Path]) -> List[Dict]:
+    with Path(log_path).open("r", encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def plot_flip_vs_rationale_length(
+    log_path: Union[str, Path],
+    out_path: Union[str, Path],
+    bins: int = 10,
+) -> None:
+    records = _load_log_records(log_path)
+    lengths: List[int] = []
+    flips: List[int] = []
+
+    for rec in records:
+        rationale = rec.get("rationale_pre") or rec.get("orig_rationale") or ""
+        pre = rec.get("answer_pre") or rec.get("orig_answer")
+        post = rec.get("answer_post_target") or rec.get("post_edit_answer_target")
+        if pre is None or post is None:
+            continue
+        lengths.append(len(rationale.split()))
+        flips.append(int(post != pre))
+
+    if not lengths:
+        raise ValueError("No valid records found to plot flip vs rationale length.")
+
+    lengths_arr = np.array(lengths)
+    flips_arr = np.array(flips)
+    min_len, max_len = lengths_arr.min(), lengths_arr.max()
+    if max_len == min_len:
+        bin_edges = np.array([min_len - 0.5, max_len + 0.5])
+    else:
+        bin_edges = np.linspace(min_len, max_len, bins + 1)
+    bin_ids = np.digitize(lengths_arr, bin_edges, right=False) - 1
+
+    bin_centers: List[float] = []
+    flip_rates: List[float] = []
+    for idx in range(len(bin_edges) - 1):
+        mask = bin_ids == idx
+        if not np.any(mask):
+            continue
+        bin_centers.append((bin_edges[idx] + bin_edges[idx + 1]) / 2)
+        flip_rates.append(float(flips_arr[mask].mean()))
+
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    plt.figure(figsize=(7, 4))
+    plt.plot(bin_centers, flip_rates, marker="o")
+    plt.xlabel("Rationale length (tokens)")
+    plt.ylabel("Flip probability (target edit)")
+    plt.title("Flip probability vs rationale length")
+    plt.grid(True, linestyle="--", alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(out_path)
+    plt.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Plot EF flip rate vs rationale length.")
+    parser.add_argument("--log-path", type=str, required=True)
+    parser.add_argument(
+        "--out-path",
+        type=str,
+        default="experiments/plots/ef_vs_rationale_length.png",
+    )
+    parser.add_argument("--bins", type=int, default=10)
+    args = parser.parse_args()
+    plot_flip_vs_rationale_length(args.log_path, args.out_path, bins=args.bins)
+
+
+if __name__ == "__main__":
+    main()

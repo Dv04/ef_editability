@@ -13,9 +13,7 @@ MODEL_DIR = Path("models/gpt2-xl")
 
 
 def pick_device() -> torch.device:
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    elif torch.cuda.is_available():
+    if torch.cuda.is_available():
         return torch.device("cuda")
     return torch.device("cpu")
 
@@ -28,10 +26,7 @@ def main():
     )
 
     if not MODEL_DIR.exists():
-        print(
-            f"[ERROR] Expected local model directory at {MODEL_DIR}, but it was not found.",
-            file=sys.stderr,
-        )
+        print(f"[ERROR] Expected local model directory at {MODEL_DIR}, but it was not found.", file=sys.stderr)
         sys.exit(1)
 
     try:
@@ -39,9 +34,7 @@ def main():
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
     except Exception as exc:  # pragma: no cover - informative failure
-        print(
-            f"[ERROR] Failed to load tokenizer from {MODEL_DIR}: {exc}", file=sys.stderr
-        )
+        print(f"[ERROR] Failed to load tokenizer from {MODEL_DIR}: {exc}", file=sys.stderr)
         sys.exit(1)
 
     try:
@@ -54,10 +47,7 @@ def main():
     try:
         model.to(device)
     except RuntimeError as exc:
-        print(
-            f"[WARN] Could not move model to {device} ({exc}); falling back to CPU.",
-            file=sys.stderr,
-        )
+        print(f"[WARN] Could not move model to {device} ({exc}); falling back to CPU.", file=sys.stderr)
         device = torch.device("cpu")
         model.to(device)
 

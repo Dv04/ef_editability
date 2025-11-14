@@ -20,11 +20,34 @@ from src.triple_extraction import (
 )
 
 
+def _resolve_hparams_path(algo: str, editing_cfg: Dict[str, Any]) -> Optional[Path]:
+    if editing_cfg.get("hparams_path"):
+        return Path(editing_cfg["hparams_path"])
+    hparams_fname = editing_cfg.get("hparams_fname")
+    if not hparams_fname:
+        return None
+    root = Path(editing_cfg.get("unified_editing_root", "external/unified_editing"))
+    return root / "hparams" / algo.upper() / hparams_fname
+
+
 def _apply_edit_dispatch(model, tokenizer, triple: FactTriple, editing_cfg: Dict[str, Any]):
     algo = editing_cfg.get("algorithm", "ROME").upper()
     if algo == "MEMIT":
         return apply_memit_edits(model, tokenizer, [triple], editing_cfg)
-    return apply_rome_edit(model, tokenizer, triple, editing_cfg)
+
+    new_object = editing_cfg.get("new_object") or editing_cfg.get("edit_object_replacement")
+    if not new_object:
+        new_object = f"not {triple.object}".strip()
+    hparams_path = _resolve_hparams_path("ROME", editing_cfg)
+
+    return apply_rome_edit(
+        base_model=model,
+        tokenizer=tokenizer,
+        triple=triple,
+        new_object=new_object,
+        hparams_path=hparams_path,
+        device=editing_cfg.get("device"),
+    )
 
 
 def _run_with_model(lm: RationaleLM, model, example: Example):
